@@ -50,22 +50,33 @@
   }
   .btn-restart:active { background: rgba(255,255,255,0.25); transform: scale(0.94); }
 
+  /* ИСПРАВЛЕННАЯ СЕТКА */
   #board {
-    display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px;
-    background: rgba(0,0,0,0.3); padding: 6px; border-radius: 16px;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    gap: 4px;
+    background: rgba(0,0,0,0.3);
+    padding: 6px;
+    border-radius: 16px;
     box-shadow: 0 10px 40px rgba(0,0,0,0.4);
     touch-action: none;
-    width: min(92vw, 440px); aspect-ratio: 1;
+    width: min(92vw, 440px);
+    aspect-ratio: 1;
     overflow: hidden;
+    /* Критически важно для Safari и Chrome */
+    min-height: 0; min-width: 0;
   }
 
   .cell {
-    border-radius: 10px; position: relative; overflow: hidden;
+    border-radius: 10px; position: relative;
     cursor: pointer; font-size: 20px;
-    width: 100%; height: 100%; aspect-ratio: 1;
+    width: 100%; height: 100%;
+    /* Убрали aspect-ratio у кубика, он берет его из сетки */
     box-shadow: inset 0 -3px 0 rgba(0,0,0,0.2), inset 0 2px 0 rgba(255,255,255,0.2);
     transition: background-color 0.3s ease, box-shadow 0.3s ease;
     will-change: transform;
+    background-color: transparent; /* По умолчанию прозрачный */
   }
 
   .cell.selected {
@@ -211,23 +222,14 @@
     flex-wrap: wrap; justify-content: center; padding: 0 8px; text-align: center;
   }
 
-  /* ========================================= */
-  /* АДАПТАЦИЯ ПОД КОМПЬЮТЕР (МЫШЬ)            */
-  /* ========================================= */
-  .is-desktop .cell {
-    cursor: pointer;
-  }
+  .is-desktop .cell { cursor: pointer; }
   .is-desktop .cell:not(.pop):hover {
     filter: brightness(1.15);
     box-shadow: inset 0 -3px 0 rgba(0,0,0,0.2), inset 0 2px 0 rgba(255,255,255,0.2), 0 0 15px rgba(255,255,255,0.2);
   }
-  .is-desktop .btn-restart:hover {
-    background: rgba(255,255,255,0.2);
-  }
-  .is-desktop .modal button:hover,
-  .is-desktop .win-btn:hover {
-    transform: scale(1.02);
-    filter: brightness(1.1);
+  .is-desktop .btn-restart:hover { background: rgba(255,255,255,0.2); }
+  .is-desktop .modal button:hover, .is-desktop .win-btn:hover {
+    transform: scale(1.02); filter: brightness(1.1);
   }
 </style>
 </head>
@@ -272,10 +274,13 @@
 </div>
 
 <script>
+// Глобальный перехватчик ошибок
+window.onerror = function(msg, url, line) {
+  alert("Ошибка скрипта: " + msg + "\nСтрока: " + line);
+  return false;
+};
+
 (function() {
-  // ==========================================
-  // ОПРЕДЕЛЕНИЕ ПЛАТФОРМЫ
-  // ==========================================
   const isTouch = window.matchMedia("(pointer: coarse)").matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   
   if (isTouch) {
@@ -284,7 +289,6 @@
   } else {
     document.body.classList.add('is-desktop');
     document.getElementById('controls-hint').innerHTML = '🖱️ Зажми мышью и тяни';
-    // Для ПК убираем запрет на выделение текста (чтобы можно было выделять, если нужно)
     document.body.style.userSelect = 'auto';
     document.body.style.webkitUserSelect = 'auto';
   }
@@ -293,7 +297,7 @@
   const ROWS = 8;
   const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7', '#f97316'];
   const START_MOVES = 30;
-  const SWIPE_THRESHOLD = isTouch ? 22 : 30; // Мыши нужно чуть больше движения
+  const SWIPE_THRESHOLD = isTouch ? 22 : 30;
   const SWAP_DURATION = 280;
   const POP_DURATION = 400;
   const DROP_DURATION = 500;
@@ -319,7 +323,6 @@
   let pointerStart = null;
   let swipeHandled = false;
 
-  // === CANVAS ===
   let fwCtx = null;
   let fwWidth = window.innerWidth, fwHeight = window.innerHeight;
   if (fireworksCanvas) {
@@ -343,10 +346,8 @@
       this.x = x; this.y = y;
       const angle = Math.random() * Math.PI * 2;
       const speed = Math.random() * 6 + 2;
-      this.vx = Math.cos(angle) * speed;
-      this.vy = Math.sin(angle) * speed;
-      this.alpha = 1;
-      this.decay = Math.random() * 0.015 + 0.015;
+      this.vx = Math.cos(angle) * speed; this.vy = Math.sin(angle) * speed;
+      this.alpha = 1; this.decay = Math.random() * 0.015 + 0.015;
       this.color = color; this.gravity = 0.08;
       this.size = Math.random() * 3 + 1;
     }
@@ -398,7 +399,6 @@
     particles = [];
   }
 
-  // === ИГРА ===
   function makeCell(color, special = null) { return { color, special }; }
 
   function createGrid() {
@@ -478,7 +478,6 @@
   function onPointerDown(r, c, e) {
     if (busy || moves <= 0 || isWinShown) return;
     if (!grid[r][c] || grid[r][c].color === null) return;
-    // e.clientX/Y работают и для мыши, и для тача
     pointerStart = { r, c, x: e.clientX, y: e.clientY };
     swipeHandled = false;
   }
@@ -914,8 +913,6 @@
     return false;
   }
 
-  // === СЛУШАТЕЛИ СОБЫТИЙ ===
-  // Используем pointermove на window, чтобы мышь не теряла кубик при быстром движении
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', () => { pointerStart = null; });
@@ -924,7 +921,6 @@
   document.getElementById('playAgain').addEventListener('click', resetGame);
   tryAgainBtn.addEventListener('click', resetGame);
 
-  // На телефонах блокируем зум
   if (isTouch) {
     document.addEventListener('gesturestart', e => e.preventDefault());
     document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
