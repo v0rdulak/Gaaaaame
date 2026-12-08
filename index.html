@@ -62,7 +62,6 @@
   .cell {
     border-radius: 10px; position: relative; overflow: hidden;
     cursor: pointer; font-size: 20px;
-    /* Жестко задаем размеры, чтобы сетка не схлопывалась на iPhone */
     width: 100%; height: 100%; aspect-ratio: 1;
     box-shadow: inset 0 -3px 0 rgba(0,0,0,0.2), inset 0 2px 0 rgba(255,255,255,0.2);
     transition: background-color 0.3s ease, box-shadow 0.3s ease;
@@ -114,7 +113,6 @@
     50%      { transform: translateY(-2px); }
   }
 
-  /* === ОВЕРЛЕИ === */
   .overlay {
     position: fixed; inset: 0; background: rgba(0,0,0,0.85);
     display: flex; align-items: center; justify-content: center;
@@ -150,7 +148,6 @@
   }
   .modal button:active { transform: scale(0.96); }
 
-  /* === ПОБЕДНЫЙ ЭКРАН === */
   #winOverlay {
     background: rgba(0, 0, 0, 0.4);
     backdrop-filter: blur(4px);
@@ -213,6 +210,25 @@
     display: flex; gap: 12px; font-size: 12px; opacity: 0.8;
     flex-wrap: wrap; justify-content: center; padding: 0 8px; text-align: center;
   }
+
+  /* ========================================= */
+  /* АДАПТАЦИЯ ПОД КОМПЬЮТЕР (МЫШЬ)            */
+  /* ========================================= */
+  .is-desktop .cell {
+    cursor: pointer;
+  }
+  .is-desktop .cell:not(.pop):hover {
+    filter: brightness(1.15);
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,0.2), inset 0 2px 0 rgba(255,255,255,0.2), 0 0 15px rgba(255,255,255,0.2);
+  }
+  .is-desktop .btn-restart:hover {
+    background: rgba(255,255,255,0.2);
+  }
+  .is-desktop .modal button:hover,
+  .is-desktop .win-btn:hover {
+    transform: scale(1.02);
+    filter: brightness(1.1);
+  }
 </style>
 </head>
 <body>
@@ -231,7 +247,7 @@
   </div>
   <div id="board"></div>
   <div class="legend">
-    <span>👆 Свайп или тап</span>
+    <span id="controls-hint">👆 Управление</span>
     <span>💥 4 = бомба</span>
     <span>🚀 5 = ракета</span>
     <span>🏆 1000 очков = Победа</span>
@@ -257,11 +273,27 @@
 
 <script>
 (function() {
+  // ==========================================
+  // ОПРЕДЕЛЕНИЕ ПЛАТФОРМЫ
+  // ==========================================
+  const isTouch = window.matchMedia("(pointer: coarse)").matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  
+  if (isTouch) {
+    document.body.classList.add('is-touch');
+    document.getElementById('controls-hint').innerHTML = '👆 Свайп или тап';
+  } else {
+    document.body.classList.add('is-desktop');
+    document.getElementById('controls-hint').innerHTML = '🖱️ Зажми мышью и тяни';
+    // Для ПК убираем запрет на выделение текста (чтобы можно было выделять, если нужно)
+    document.body.style.userSelect = 'auto';
+    document.body.style.webkitUserSelect = 'auto';
+  }
+
   const COLS = 8;
   const ROWS = 8;
   const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7', '#f97316'];
   const START_MOVES = 30;
-  const SWIPE_THRESHOLD = 22;
+  const SWIPE_THRESHOLD = isTouch ? 22 : 30; // Мыши нужно чуть больше движения
   const SWAP_DURATION = 280;
   const POP_DURATION = 400;
   const DROP_DURATION = 500;
@@ -287,7 +319,7 @@
   let pointerStart = null;
   let swipeHandled = false;
 
-  // === БЕЗОПАСНАЯ ИНИЦИАЛИЗАЦИЯ CANVAS ===
+  // === CANVAS ===
   let fwCtx = null;
   let fwWidth = window.innerWidth, fwHeight = window.innerHeight;
   if (fireworksCanvas) {
@@ -295,13 +327,10 @@
     fireworksCanvas.width = fwWidth;
     fireworksCanvas.height = fwHeight;
   }
-
   window.addEventListener('resize', () => {
-    fwWidth = window.innerWidth;
-    fwHeight = window.innerHeight;
+    fwWidth = window.innerWidth; fwHeight = window.innerHeight;
     if (fireworksCanvas) {
-      fireworksCanvas.width = fwWidth;
-      fireworksCanvas.height = fwHeight;
+      fireworksCanvas.width = fwWidth; fireworksCanvas.height = fwHeight;
     }
   });
 
@@ -356,8 +385,7 @@
 
   function startFireworks() {
     if (!fwCtx) return;
-    fireworksActive = true;
-    particles = [];
+    fireworksActive = true; particles = [];
     fwCtx.clearRect(0, 0, fwWidth, fwHeight);
     for (let i = 0; i < 5; i++) setTimeout(createFirework, i * 200);
     loopFireworks();
@@ -370,10 +398,8 @@
     particles = [];
   }
 
-  // === ИГРОВАЯ ЛОГИКА ===
-  function makeCell(color, special = null) {
-    return { color, special };
-  }
+  // === ИГРА ===
+  function makeCell(color, special = null) { return { color, special }; }
 
   function createGrid() {
     grid = [];
@@ -399,8 +425,7 @@
       for (let c = 0; c < COLS; c++) {
         const cell = document.createElement('div');
         cell.className = 'cell';
-        cell.dataset.r = r;
-        cell.dataset.c = c;
+        cell.dataset.r = r; cell.dataset.c = c;
         applyCellStyle(cell, grid[r][c]);
         cell.addEventListener('pointerdown', (e) => onPointerDown(r, c, e));
         boardEl.appendChild(cell);
@@ -411,19 +436,13 @@
   function applyCellStyle(el, cellData) {
     el.classList.remove('pop');
     if (!cellData || cellData.color === null) {
-      el.style.backgroundColor = 'transparent';
-      el.innerHTML = '';
-      return;
+      el.style.backgroundColor = 'transparent'; el.innerHTML = ''; return;
     }
     el.style.backgroundColor = COLORS[cellData.color];
     const existingIcon = el.querySelector('.icon');
     const type = cellData.special;
     const char = type === 'bomb' ? '💥' : (type === 'rocket-h' || type === 'rocket-v') ? '🚀' : null;
-
-    if (!char) {
-      if (existingIcon) existingIcon.remove();
-      return;
-    }
+    if (!char) { if (existingIcon) existingIcon.remove(); return; }
     const rotation = type === 'rocket-v' ? -90 : 0;
     if (existingIcon) {
       const inner = existingIcon.querySelector('.icon-inner');
@@ -446,23 +465,20 @@
   function getCellEl(r, c) { return boardEl.children[r * COLS + c]; }
 
   function addScore(points) {
-    score += points;
-    scoreEl.textContent = score;
+    score += points; scoreEl.textContent = score;
     if (score >= WIN_SCORE && !isWinShown) triggerWin();
   }
 
   function triggerWin() {
-    isWinShown = true;
-    busy = true;
-    selected = null;
+    isWinShown = true; busy = true; selected = null;
     winOverlay.classList.remove('hidden');
     startFireworks();
   }
 
-  // === ВВОД ===
   function onPointerDown(r, c, e) {
     if (busy || moves <= 0 || isWinShown) return;
     if (!grid[r][c] || grid[r][c].color === null) return;
+    // e.clientX/Y работают и для мыши, и для тача
     pointerStart = { r, c, x: e.clientX, y: e.clientY };
     swipeHandled = false;
   }
@@ -476,8 +492,8 @@
     let nr = pointerStart.r, nc = pointerStart.c;
     if (Math.abs(dx) > Math.abs(dy)) nc += dx > 0 ? 1 : -1;
     else nr += dy > 0 ? 1 : -1;
+    
     if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) return;
-
     swipeHandled = true;
     const sr = pointerStart.r, sc = pointerStart.c;
     pointerStart = null;
@@ -509,8 +525,7 @@
     const prev = selected;
     if (prev.r === r && prev.c === c) {
       getCellEl(r, c).classList.remove('selected');
-      selected = null;
-      return;
+      selected = null; return;
     }
     getCellEl(prev.r, prev.c).classList.remove('selected');
     selected = null;
@@ -523,7 +538,6 @@
     }
   }
 
-  // === СВАП ===
   async function animateSwap(r1, c1, r2, c2) {
     const el1 = getCellEl(r1, c1);
     const el2 = getCellEl(r2, c2);
@@ -536,13 +550,10 @@
     el2.style.transition = `transform ${SWAP_DURATION}ms cubic-bezier(0.25, 0.46, 0.45, 0.94)`;
     el1.style.transform = `translate(${dx}px, ${dy}px)`;
     el2.style.transform = `translate(${-dx}px, ${-dy}px)`;
-
     await sleep(SWAP_DURATION);
 
-    el1.style.transition = 'none';
-    el2.style.transition = 'none';
-    el1.style.transform = '';
-    el2.style.transform = '';
+    el1.style.transition = 'none'; el2.style.transition = 'none';
+    el1.style.transform = ''; el2.style.transform = '';
 
     const tmp = grid[r1][c1];
     grid[r1][c1] = grid[r2][c2];
@@ -551,10 +562,8 @@
     applyCellStyle(el1, grid[r1][c1]);
     applyCellStyle(el2, grid[r2][c2]);
 
-    void el1.offsetHeight;
-    void el2.offsetHeight;
-    el1.style.transition = '';
-    el2.style.transition = '';
+    void el1.offsetHeight; void el2.offsetHeight;
+    el1.style.transition = ''; el2.style.transition = '';
   }
 
   async function trySwap(r1, c1, r2, c2) {
@@ -578,8 +587,7 @@
 
     if (findMatches().length === 0) {
       await animateSwap(r1, c1, r2, c2);
-      busy = false;
-      return;
+      busy = false; return;
     }
 
     moves--; movesEl.textContent = moves;
@@ -594,7 +602,6 @@
     grid[r2][c2] = tmp;
   }
 
-  // === МАТЧИ ===
   function findMatchGroups() {
     const groups = [];
     for (let r = 0; r < ROWS; r++) {
@@ -660,7 +667,6 @@
     while (true) {
       const groups = findMatchGroups();
       if (groups.length === 0) break;
-
       const allMatchedSet = new Set();
       for (const g of groups) for (const cell of g.cells) allMatchedSet.add(cell.r + ',' + cell.c);
 
@@ -835,8 +841,7 @@
       for (let c = 0; c < COLS; c++) {
         const el = getCellEl(r, c);
         el.classList.remove('pop', 'bomb-flash', 'rocket-flash');
-        el.style.transition = '';
-        el.style.transform = '';
+        el.style.transition = ''; el.style.transform = '';
         applyCellStyle(el, grid[r][c]);
         if (shouldAnimate[r][c]) {
           el.style.transition = 'none';
@@ -876,52 +881,57 @@
     stopFireworks();
     winOverlay.classList.add('hidden');
     isWinShown = false;
-    счет/html>0; движется = START_MOVES;
-    выбрано = нулевой; занятый = ложный;
-    указательСтарт = нулевой; свайпОбработано = false;
-    scoreEl.текстСодержание = '0'; movesEl.textContent = START_MOVES;
-    gameOverEl.список классов.добавлять('скрытый');
+    score = 0; moves = START_MOVES;
+    selected = null; busy = false;
+    pointerStart = null; swipeHandled = false;
+    scoreEl.textContent = '0'; movesEl.textContent = START_MOVES;
+    gameOverEl.classList.add('hidden');
 
-    // Безопасная генерация поля без рекурсии
-    позволятьпопыткипопыткитело;
-    делать {
-      создатьСетку();
-      попытки++;
-    } пока (!имеетВозможныеПеремещения() && attempts < 50);
+    let attempts = 0;
+    do {
+      createGrid(); attempts++;
+    } while (!hasPossibleMoves() && attempts < 50);
 
     renderBoard();
   }
 
-  функция имеетВозможныеПеремещения() {
-    для (позволять r = 0; r < РЯДЫ; r++) {
-      для (позволять c = 0; c < КОЛС; c++) {
-        если (!сетка[r][c] || сетка[r][c].color === null) continue;
-        если (c < КОЛС - 1 && сетка[r][c+1] && grid[r][c+1].color !== null) {
+  function hasPossibleMoves() {
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (!grid[r][c] || grid[r][c].color === null) continue;
+        if (c < COLS - 1 && grid[r][c+1] && grid[r][c+1].color !== null) {
           swapCells(r, c, r, c+1);
-          если (findMatches().длина > 0) { swapCells(r, c, r, c+1); return true; }
+          if (findMatches().length > 0) { swapCells(r, c, r, c+1); return true; }
           swapCells(r, c, r, c+1);
         }
-        если (r < РЯДЫ - 1 && сетка[r+1][c] && grid[r+1][c].color !== null) {
+        if (r < ROWS - 1 && grid[r+1][c] && grid[r+1][c].color !== null) {
           swapCells(r, c, r+1, c);
-          если (findMatches().длина > 0) { swapCells(r, c, r+1, c); return true; }
+          if (findMatches().length > 0) { swapCells(r, c, r+1, c); return true; }
           swapCells(r, c, r+1, c);
         }
       }
     }
-    возвращаться ложный;
+    return false;
   }
 
-  документ.addEventListener(«указательный ход», onPointerMove, { passive: true });
-  документ.addEventListener('указатель вверх', onPointerUp);
-  документ.addEventListener('отмена указателя', () => { pointerStart = null; });
-  документ.getElementById(«перезапуск»).addEventListener('click', resetGame);
-  документ.getElementById('playAgain').addEventListener('click', resetGame);
-  попробуйтеAgainBtn.addEventListener('нажмите', resetGame);
+  // === СЛУШАТЕЛИ СОБЫТИЙ ===
+  // Используем pointermove на window, чтобы мышь не теряла кубик при быстром движении
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', () => { pointerStart = null; });
+  
+  document.getElementById('restart').addEventListener('click', resetGame);
+  document.getElementById('playAgain').addEventListener('click', resetGame);
+  tryAgainBtn.addEventListener('click', resetGame);
 
-  сброситьИгру();
-  документ.addEventListener('gesturestart', e => e.preventDefault());
-  документ.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  // На телефонах блокируем зум
+  if (isTouch) {
+    document.addEventListener('gesturestart', e => e.preventDefault());
+    document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  }
+
+  resetGame();
 })();
-</сценарий>
-</тело>
-  </html
+</script>
+</body>
+</html>
